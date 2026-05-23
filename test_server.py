@@ -38,5 +38,18 @@ async def test_winner():
     
     print("All tests passed successfully!")
 
+async def test_queen_prompt():
+    print("Testing Queen prompt completion...")
+    res = await get_logprobs(Request(
+        prompt="El cantante de Queen se llama",
+        temperature=0.1,
+        top_k=5
+    ))
+    top_token = res.top_tokens[0].token.strip().lower()
+    print(f"Winner token returned by server for Queen prompt at T=0.1: {repr(res.top_tokens[0].token)}")
+    assert "freddie" in top_token or "mercury" in top_token, f"Expected Freddie Mercury, got {repr(res.top_tokens[0].token)}"
+    print("Queen prompt test passed successfully!")
+
 if __name__ == "__main__":
     asyncio.run(test_winner())
+    asyncio.run(test_queen_prompt())
