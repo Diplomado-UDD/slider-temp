@@ -1,0 +1,11 @@
+# .agent_memory.log — Heuristics & Session Memory
+
+## CPU/Platform Compatibility
+- **ARM64 (Apple Silicon M-series):** La plataforma Mac es nativa ARM64. Las dependencias compiladas y wheels (como las APIs del SDK de OpenAI o bibliotecas científicas) deben instalarse siempre a través de `uv` para garantizar la compatibilidad binaria ARM64 y alto rendimiento sin emulación Rosetta.
+
+## OpenAI API / Logprobs Legacy
+- **Legacy Completions API (`/v1/completions`):** Retorna `top_logprobs` como un diccionario directo (`choice.logprobs.top_logprobs[0]`) por posición de token, en lugar de la estructura anidada de Chat Completions.
+- **Temperatura y Logprobs:** La API de OpenAI retorna los logprobs crudos del modelo (pre-temperatura, escala $T=1.0$). Si se quiere un explorador de probabilidades didáctico interactivo en tiempo real donde el usuario arrastre un slider y vea las probabilidades bailar instantáneamente:
+  1. El backend retorna los logprobs crudos del modelo ($T=1.0$) y la palabra de completado ganadora.
+  2. El frontend (JavaScript) almacena los logprobs crudos y calcula la distribución **Softmax escalada por temperatura** localmente ante cada evento `input` del slider.
+  3. Esto elimina latencia de red y rate limits, proporcionando animaciones a 60fps instantáneas.
