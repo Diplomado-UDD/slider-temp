@@ -290,22 +290,38 @@
   const winnerSpan  = document.getElementById("winner-token");
 
   let isFetching = false;
-  let debounceTimer = null;
+  let rawTokens = [];
   let lastWinner = null;
 
-  // Update numeric display while dragging
+  // Recalculates scaled probabilities using softmax over logprobs
+  function calculateScaledProbs(tokens, temp) {
+    if (temp < 0.05) {
+      // Extreme deterministic case: 100% on the top token
+      return tokens.map((t, i) => ({
+        token: t.token,
+        logprob: t.logprob,
+        probability: i === 0 ? 1.0 : 0.0
+      }));
+    }
+    
+    // Softmax over scaled logprobs (logprob / temp)
+    const scaledLps = tokens.map(t => t.logprob / temp);
+    const maxLp = Math.max(...scaledLps);
+    const exps = scaledLps.map(lp => Math.exp(lp - maxLp));
+    const sumExps = exps.reduce((a, b) => a + b, 0);
+    
+    return tokens.map((t, i) => ({
+      token: t.token,
+      logprob: t.logprob,
+      probability: exps[i] / sumExps
+    }));
+  }
+
+  // Update numeric display and UI state instantly while dragging
   slider.addEventListener("input", () => {
     tempVal.textContent = parseFloat(slider.value).toFixed(2);
+    updateUI();
   });
-
-  // Auto-fetch on slider release (debounce 400 ms)
-  function scheduleAutoFetch() {
-    clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(fetchProbs, 400);
-  }
-  slider.addEventListener("pointerup",  scheduleAutoFetch);
-  slider.addEventListener("touchend",   scheduleAutoFetch);
-  slider.addEventListener("keyup",      scheduleAutoFetch);
 
   // Fetch on page load
   window.addEventListener("DOMContentLoaded", fetchProbs);
@@ -314,7 +330,6 @@
     if (isFetching) return;
     isFetching = true;
 
-    const temp = parseFloat(slider.value);
     fetchStatus.classList.add("visible");
     errorEl.style.display = "none";
 
@@ -322,7 +337,8 @@
       const res = await fetch("/api/logprobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: PROMPT, temperature: temp, top_k: 10 }),
+        // Fetch with T=1.0 to get the baseline distribution
+        body: JSON.stringify({ prompt: PROMPT, temperature: 1.0, top_k: 10 }),
       });
 
       if (!res.ok) {
@@ -331,8 +347,14 @@
       }
 
       const data = await res.json();
-      updateWinnerToken(data.top_tokens[0].token);
-      renderBars(data.top_tokens);
+      rawTokens = data.top_tokens;
+      
+      // Render the structure of the bars once
+      renderBarsOnce(rawTokens);
+      
+      // Update UI to match the current slider value
+      updateUI();
+      
       resultsEl.style.display = "block";
     } catch (err) {
       errorEl.textContent = "Error: " + err.message;
@@ -341,6 +363,20 @@
       fetchStatus.classList.remove("visible");
       isFetching = false;
     }
+  }
+
+  // Updates the winner token and the bar widths/percentages
+  function updateUI() {
+    if (!rawTokens || !rawTokens.length) return;
+    
+    const temp = parseFloat(slider.value);
+    const scaledTokens = calculateScaledProbs(rawTokens, temp);
+    
+    // 1. Update winner token inline
+    updateWinnerToken(scaledTokens[0].token);
+    
+    // 2. Update widths and percentages in the chart
+    updateBars(scaledTokens);
   }
 
   // Inline winner token with fade transition
@@ -354,20 +390,17 @@
       winnerSpan.textContent = display;
       winnerSpan.classList.add("winner");
       winnerSpan.style.opacity = "1";
-    }, 200);
+    }, 150);
   }
 
-  function renderBars(tokens) {
+  // Renders the static elements of the bars once
+  function renderBarsOnce(tokens) {
     barsEl.innerHTML = "";
-    const maxProb = tokens[0].probability;
 
     tokens.forEach((t, i) => {
-      const pct  = (t.probability * 100).toFixed(1);
-      const barW = (t.probability / maxProb * 100).toFixed(1);
-
       const row = document.createElement("div");
       row.className = "token-row";
-      row.style.animationDelay = `${i * 40}ms`;
+      row.style.animationDelay = `${i * 30}ms`;
 
       const label = document.createElement("div");
       label.className = "token-label";
@@ -379,18 +412,36 @@
 
       const bar = document.createElement("div");
       bar.className = i === 0 ? "bar top" : "bar";
+      bar.id = `bar-${i}`;
       bar.style.width = "0%";
-      setTimeout(() => { bar.style.width = barW + "%"; }, 50);
       barWrap.appendChild(bar);
 
       const pctEl = document.createElement("div");
       pctEl.className = "pct";
-      pctEl.textContent = pct + "%";
+      pctEl.id = `pct-${i}`;
+      pctEl.textContent = "0.0%";
 
       row.appendChild(label);
       row.appendChild(barWrap);
       row.appendChild(pctEl);
       barsEl.appendChild(row);
+    });
+  }
+
+  // Updates widths and percentages dynamically
+  function updateBars(scaledTokens) {
+    const maxProb = scaledTokens[0].probability;
+
+    scaledTokens.forEach((t, i) => {
+      const bar = document.getElementById(`bar-${i}`);
+      const pctEl = document.getElementById(`pct-${i}`);
+      if (bar && pctEl) {
+        const pct = (t.probability * 100).toFixed(1);
+        const barW = maxProb > 0 ? (t.probability / maxProb * 100).toFixed(1) : 0;
+        
+        bar.style.width = barW + "%";
+        pctEl.textContent = pct + "%";
+      }
     });
   }
 </script>
