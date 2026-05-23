@@ -46,10 +46,10 @@ cp .env.example .env
 # Editar .env y agregar: OPENAI_API_KEY=sk-...
 
 # 3. Lanzar
-uv run uvicorn server:app --reload --port 8000
+uv run uvicorn server:app --reload --port 8001
 ```
 
-Abrir **http://localhost:8000**
+Abrir **http://localhost:8001**
 
 ## Uso en clase
 
