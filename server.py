@@ -52,30 +52,57 @@ class Response(BaseModel):
 @app.post("/api/logprobs", response_model=Response)
 async def get_logprobs(req: Request) -> Response:
     try:
-        completion = await client.chat.completions.create(
-            model="gpt-4o-mini",
-            messages=[{"role": "user", "content": req.prompt}],
+        # Request completion with raw logprobs
+        completion = await client.completions.create(
+            model="gpt-3.5-turbo-instruct",
+            prompt=req.prompt,
             max_tokens=1,
-            temperature=req.temperature,
-            logprobs=True,
-            top_logprobs=req.top_k,
+            logprobs=min(req.top_k, 5),
         )
     except Exception as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     choice = completion.choices[0]
-    if not choice.logprobs or not choice.logprobs.content:
+    if not choice.logprobs or not choice.logprobs.top_logprobs:
         raise HTTPException(status_code=502, detail="No logprobs returned")
 
-    top = choice.logprobs.content[0].top_logprobs
-    tokens = [
-        TokenProb(
-            token=t.token,
-            probability=math.exp(t.logprob),
-            logprob=t.logprob,
-        )
-        for t in sorted(top, key=lambda x: x.logprob, reverse=True)
-    ]
+    top_lp_dict = choice.logprobs.top_logprobs[0]
+    
+    # Convert dict to sorted list of (token, logprob) tuples
+    raw_tokens = sorted(
+        top_lp_dict.items(),
+        key=lambda x: x[1],
+        reverse=True
+    )
+
+    # Apply manual temperature scaling using softmax
+    if req.temperature < 0.05:
+        # Extreme deterministic case: 100% on the top token
+        tokens = [
+            TokenProb(
+                token=tok,
+                probability=1.0 if i == 0 else 0.0,
+                logprob=lp,
+            )
+            for i, (tok, lp) in enumerate(raw_tokens)
+        ]
+    else:
+        # Softmax over scaled logprobs (l_i / T)
+        scaled_lps = [lp / req.temperature for _, lp in raw_tokens]
+        # Max for numerical stability
+        max_lp = max(scaled_lps)
+        exps = [math.exp(lp - max_lp) for lp in scaled_lps]
+        sum_exps = sum(exps)
+        probs = [e / sum_exps for e in exps]
+        
+        tokens = [
+            TokenProb(
+                token=tok,
+                probability=prob,
+                logprob=lp,
+            )
+            for (tok, lp), prob in zip(raw_tokens, probs)
+        ]
 
     return Response(prompt=req.prompt, top_tokens=tokens)
 
