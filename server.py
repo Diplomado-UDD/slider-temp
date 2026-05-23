@@ -29,6 +29,13 @@ TOKEN_COMPLETIONS = {
     " rápido": "rápido",
     " mas": "más",
     " masugrar": "madrugar",
+    " Freddie": "Freddie Mercury",
+    " Freddy": "Freddie Mercury",
+    " Far": "Farrokh Bulsara",
+    " Farrokh": "Farrokh Bulsara",
+    " Brian": "Brian May",
+    " Roger": "Roger Taylor",
+    " John": "John Deacon",
 }
 
 def extract_completed_word(text: str, first_token: str) -> str:
