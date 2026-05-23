@@ -1,5 +1,4 @@
 import asyncio
-import math
 from server import get_logprobs, Request
 
 async def test_winner():
