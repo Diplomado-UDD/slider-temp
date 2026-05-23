@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Token Probability Explorer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0d1117;
+      --surface:  #161b22;
+      --card:     #1c2333;
+      --border:   #30363d;
+      --accent:   #58a6ff;
+      --accent2:  #7ee787;
+      --muted:    #8b949e;
+      --text:     #e6edf3;
+      --radius:   12px;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 48px 16px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 40px;
+    }
+    header h1 {
+      font-size: 1.6rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+    header p {
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px;
+      width: 100%;
+      max-width: 640px;
+    }
+
+    /* Prompt display */
+    .prompt-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px 20px;
+      font-size: 1.05rem;
+      line-height: 1.6;
+      margin-bottom: 28px;
+      letter-spacing: 0.01em;
+    }
+    .prompt-box .blank {
+      display: inline-block;
+      border-bottom: 2px dashed var(--accent);
+      min-width: 80px;
+      color: var(--accent);
+      font-style: italic;
+      padding: 0 4px;
+    }
+
+    /* Temperature control */
+    .control-group {
+      margin-bottom: 28px;
+    }
+    .control-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 10px;
+    }
+    .control-label span:first-child {
+      font-size: 0.85rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+    .control-label .val {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 6px;
+      background: var(--border);
+      border-radius: 3px;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 3px rgba(88,166,255,0.25);
+      transition: box-shadow 0.2s;
+    }
+    input[type="range"]:hover::-webkit-slider-thumb {
+      box-shadow: 0 0 0 6px rgba(88,166,255,0.3);
+    }
+
+    .tick-row {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 6px;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    /* Button */
+    button {
+      width: 100%;
+      padding: 12px;
+      background: var(--accent);
+      color: #0d1117;
+      font-family: inherit;
+      font-size: 0.95rem;
+      font-weight: 700;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    button:hover:not(:disabled) { opacity: 0.88; }
+    button:active:not(:disabled) { transform: scale(0.98); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* Results */
+    #results {
+      margin-top: 28px;
+      display: none;
+    }
+    #results h2 {
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+
+    .token-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 10px;
+      animation: fadeIn 0.25s ease forwards;
+      opacity: 0;
+    }
+    @keyframes fadeIn {
+      to { opacity: 1; }
+    }
+
+    .token-label {
+      font-family: 'Courier New', monospace;
+      font-size: 0.9rem;
+      font-weight: 600;
+      min-width: 110px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--text);
+    }
+    .bar-wrap {
+      flex: 1;
+      background: var(--border);
+      border-radius: 4px;
+      height: 18px;
+      overflow: hidden;
+      position: relative;
+    }
+    .bar {
+      height: 100%;
+      border-radius: 4px;
+      transition: width 0.5s cubic-bezier(.4,0,.2,1);
+      background: linear-gradient(90deg, #1f6feb, var(--accent));
+    }
+    .bar.top { background: linear-gradient(90deg, #238636, var(--accent2)); }
+
+    .pct {
+      min-width: 52px;
+      text-align: right;
+      font-size: 0.82rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+    }
+
+    /* Error */
+    #error {
+      display: none;
+      margin-top: 20px;
+      padding: 12px 16px;
+      background: #2d1117;
+      border: 1px solid #f85149;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      color: #f85149;
+    }
+
+    /* Spinner */
+    .spinner {
+      display: inline-block;
+      width: 14px; height: 14px;
+      border: 2px solid rgba(13,17,23,0.3);
+      border-top-color: #0d1117;
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Token Probability Explorer</h1>
+  <p>¿Qué palabra viene después? — vía GPT-4o-mini + logprobs</p>
+</header>
+
+<div class="card">
+
+  <!-- Prompt -->
+  <div class="prompt-box">
+    No por mucho madrugar amanece más&nbsp;<span class="blank">___</span>
+  </div>
+
+  <!-- Temperature -->
+  <div class="control-group">
+    <div class="control-label">
+      <span>Temperatura</span>
+      <span class="val" id="tempVal">1.00</span>
+    </div>
+    <input type="range" id="tempSlider" min="0" max="2" step="0.05" value="1.0" />
+    <div class="tick-row">
+      <span>0 — determinista</span>
+      <span>1 — estándar</span>
+      <span>2 — caótico</span>
+    </div>
+  </div>
+
+  <button id="btn" onclick="fetchProbs()">Calcular probabilidades</button>
+
+  <div id="error"></div>
+  <div id="results">
+    <h2>Top tokens siguientes</h2>
+    <div id="bars"></div>
+  </div>
+
+</div>
+
+<script>
+  const PROMPT = "No por mucho madrugar amanece más";
+  const slider = document.getElementById("tempSlider");
+  const tempVal = document.getElementById("tempVal");
+  const btn = document.getElementById("btn");
+  const resultsEl = document.getElementById("results");
+  const barsEl = document.getElementById("bars");
+  const errorEl = document.getElementById("error");
+
+  slider.addEventListener("input", () => {
+    tempVal.textContent = parseFloat(slider.value).toFixed(2);
+  });
+
+  async function fetchProbs() {
+    const temp = parseFloat(slider.value);
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span>Consultando…';
+    errorEl.style.display = "none";
+    resultsEl.style.display = "none";
+    barsEl.innerHTML = "";
+
+    try {
+      const res = await fetch("/api/logprobs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: PROMPT, temperature: temp, top_k: 10 }),
+      });
+
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.detail || `HTTP ${res.status}`);
+      }
+
+      const data = await res.json();
+      renderBars(data.top_tokens);
+      resultsEl.style.display = "block";
+    } catch (err) {
+      errorEl.textContent = "Error: " + err.message;
+      errorEl.style.display = "block";
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Recalcular";
+    }
+  }
+
+  function renderBars(tokens) {
+    const maxProb = tokens[0].probability;
+
+    tokens.forEach((t, i) => {
+      const pct = (t.probability * 100).toFixed(1);
+      const barW = (t.probability / maxProb * 100).toFixed(1);
+
+      const row = document.createElement("div");
+      row.className = "token-row";
+      row.style.animationDelay = `${i * 40}ms`;
+
+      const label = document.createElement("div");
+      label.className = "token-label";
+      label.title = JSON.stringify(t.token); // show raw incl. spaces
+      label.textContent = t.token.trim() || "·";
+
+      const barWrap = document.createElement("div");
+      barWrap.className = "bar-wrap";
+
+      const bar = document.createElement("div");
+      bar.className = i === 0 ? "bar top" : "bar";
+      // Animate: start at 0, then set real width
+      bar.style.width = "0%";
+      setTimeout(() => { bar.style.width = barW + "%"; }, 50);
+
+      barWrap.appendChild(bar);
+
+      const pctEl = document.createElement("div");
+      pctEl.className = "pct";
+      pctEl.textContent = pct + "%";
+
+      row.appendChild(label);
+      row.appendChild(barWrap);
+      row.appendChild(pctEl);
+      barsEl.appendChild(row);
+    });
+  }
+</script>
+
+</body>
+</html>

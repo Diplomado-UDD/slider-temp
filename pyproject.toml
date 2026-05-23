@@ -1,0 +1,12 @@
+[project]
+name = "slider-temp"
+version = "0.1.0"
+description = "Token probability explorer — OpenAI logprobs demo"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.111",
+  "uvicorn[standard]>=0.29",
+  "openai>=1.30",
+  "python-dotenv>=1.0",
+]
