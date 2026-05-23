@@ -47,6 +47,9 @@ cp .env.example .env
 
 # 3. Lanzar
 uv run uvicorn server:app --reload --port 8001
+
+# (Opcional) Liberar el puerto 8001 si ya está ocupado
+kill $(lsof -ti :8001)
 ```
 
 Abrir **http://localhost:8001**
