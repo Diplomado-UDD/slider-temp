@@ -58,6 +58,34 @@
       max-width: 640px;
     }
 
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .tab-button {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 8px 16px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .tab-button:hover {
+      color: var(--text);
+      background: var(--surface);
+    }
+    .tab-button.active {
+      background: var(--surface);
+      color: var(--accent);
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+
     /* Prompt display */
     .prompt-box {
       background: var(--surface);
@@ -247,9 +275,15 @@
 
 <div class="card">
 
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab-button active" id="tab-refran">Refrán</button>
+    <button class="tab-button" id="tab-queen">Queen</button>
+  </div>
+
   <!-- Prompt -->
   <div class="prompt-box">
-    No por mucho madrugar amanece más&nbsp;<span id="winner-token">___</span>
+    <span id="prompt-text">No por mucho madrugar amanece más</span>&nbsp;<span id="winner-token">___</span>
   </div>
 
   <!-- Temperature -->
@@ -280,7 +314,12 @@
 </div>
 
 <script>
-  const PROMPT = "No por mucho madrugar amanece más";
+  const PROMPTS = {
+    refran: "No por mucho madrugar amanece más",
+    queen: "El cantante de Queen se llama"
+  };
+  let activePromptKey = "refran";
+
   const slider      = document.getElementById("tempSlider");
   const tempVal     = document.getElementById("tempVal");
   const resultsEl   = document.getElementById("results");
@@ -288,6 +327,9 @@
   const errorEl     = document.getElementById("error");
   const fetchStatus = document.getElementById("fetch-status");
   const winnerSpan  = document.getElementById("winner-token");
+  const promptText  = document.getElementById("prompt-text");
+  const tabRefran   = document.getElementById("tab-refran");
+  const tabQueen    = document.getElementById("tab-queen");
 
   let isFetching = false;
   let rawTokens = [];
@@ -323,6 +365,35 @@
     updateUI();
   });
 
+  // Tab switching logic
+  function selectTab(key) {
+    if (activePromptKey === key || isFetching) return;
+    activePromptKey = key;
+    
+    // Toggle active styles
+    if (key === "refran") {
+      tabRefran.classList.add("active");
+      tabQueen.classList.remove("active");
+    } else {
+      tabQueen.classList.add("active");
+      tabRefran.classList.remove("active");
+    }
+    
+    // Update prompt text and reset UI states
+    promptText.textContent = PROMPTS[key];
+    winnerSpan.textContent = "___";
+    winnerSpan.classList.remove("winner");
+    lastWinner = null;
+    rawTokens = [];
+    resultsEl.style.display = "none";
+    
+    // Trigger fresh fetch
+    fetchProbs();
+  }
+
+  tabRefran.addEventListener("click", () => selectTab("refran"));
+  tabQueen.addEventListener("click", () => selectTab("queen"));
+
   // Fetch on page load
   window.addEventListener("DOMContentLoaded", fetchProbs);
 
@@ -337,8 +408,7 @@
       const res = await fetch("/api/logprobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        // Fetch with T=1.0 to get the baseline distribution
-        body: JSON.stringify({ prompt: PROMPT, temperature: 1.0, top_k: 10 }),
+        body: JSON.stringify({ prompt: PROMPTS[activePromptKey], temperature: 1.0, top_k: 10 }),
       });
 
       if (!res.ok) {
