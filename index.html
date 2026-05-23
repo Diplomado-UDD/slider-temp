@@ -69,13 +69,22 @@
       margin-bottom: 28px;
       letter-spacing: 0.01em;
     }
-    .prompt-box .blank {
+    /* Winner token — initial state (dashed) */
+    #winner-token {
       display: inline-block;
       border-bottom: 2px dashed var(--accent);
       min-width: 80px;
       color: var(--accent);
       font-style: italic;
       padding: 0 4px;
+      transition: opacity 0.2s ease;
+    }
+    /* Winner state: green, solid */
+    #winner-token.winner {
+      border-bottom: 2px solid var(--accent2);
+      color: var(--accent2);
+      font-style: normal;
+      font-weight: 700;
     }
 
     /* Temperature control */
@@ -132,23 +141,16 @@
       color: var(--muted);
     }
 
-    /* Button */
-    button {
-      width: 100%;
-      padding: 12px;
-      background: var(--accent);
-      color: #0d1117;
-      font-family: inherit;
-      font-size: 0.95rem;
-      font-weight: 700;
-      border: none;
-      border-radius: 8px;
-      cursor: pointer;
-      transition: opacity 0.15s, transform 0.1s;
+    /* Fetch status pill */
+    #fetch-status {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 16px;
     }
-    button:hover:not(:disabled) { opacity: 0.88; }
-    button:active:not(:disabled) { transform: scale(0.98); }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    #fetch-status.visible { display: flex; }
 
     /* Results */
     #results {
@@ -227,12 +229,11 @@
     .spinner {
       display: inline-block;
       width: 14px; height: 14px;
-      border: 2px solid rgba(13,17,23,0.3);
-      border-top-color: #0d1117;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
       border-radius: 50%;
       animation: spin 0.6s linear infinite;
-      vertical-align: middle;
-      margin-right: 6px;
+      flex-shrink: 0;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
   </style>
@@ -248,7 +249,7 @@
 
   <!-- Prompt -->
   <div class="prompt-box">
-    No por mucho madrugar amanece más&nbsp;<span class="blank">___</span>
+    No por mucho madrugar amanece más&nbsp;<span id="winner-token">___</span>
   </div>
 
   <!-- Temperature -->
@@ -265,7 +266,10 @@
     </div>
   </div>
 
-  <button id="btn" onclick="fetchProbs()">Calcular probabilidades</button>
+  <div id="fetch-status">
+    <span class="spinner"></span>
+    <span>Consultando…</span>
+  </div>
 
   <div id="error"></div>
   <div id="results">
@@ -277,24 +281,42 @@
 
 <script>
   const PROMPT = "No por mucho madrugar amanece más";
-  const slider = document.getElementById("tempSlider");
-  const tempVal = document.getElementById("tempVal");
-  const btn = document.getElementById("btn");
-  const resultsEl = document.getElementById("results");
-  const barsEl = document.getElementById("bars");
-  const errorEl = document.getElementById("error");
+  const slider      = document.getElementById("tempSlider");
+  const tempVal     = document.getElementById("tempVal");
+  const resultsEl   = document.getElementById("results");
+  const barsEl      = document.getElementById("bars");
+  const errorEl     = document.getElementById("error");
+  const fetchStatus = document.getElementById("fetch-status");
+  const winnerSpan  = document.getElementById("winner-token");
 
+  let isFetching = false;
+  let debounceTimer = null;
+  let lastWinner = null;
+
+  // Update numeric display while dragging
   slider.addEventListener("input", () => {
     tempVal.textContent = parseFloat(slider.value).toFixed(2);
   });
 
+  // Auto-fetch on slider release (debounce 400 ms)
+  function scheduleAutoFetch() {
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(fetchProbs, 400);
+  }
+  slider.addEventListener("pointerup",  scheduleAutoFetch);
+  slider.addEventListener("touchend",   scheduleAutoFetch);
+  slider.addEventListener("keyup",      scheduleAutoFetch);
+
+  // Fetch on page load
+  window.addEventListener("DOMContentLoaded", fetchProbs);
+
   async function fetchProbs() {
+    if (isFetching) return;
+    isFetching = true;
+
     const temp = parseFloat(slider.value);
-    btn.disabled = true;
-    btn.innerHTML = '<span class="spinner"></span>Consultando…';
+    fetchStatus.classList.add("visible");
     errorEl.style.display = "none";
-    resultsEl.style.display = "none";
-    barsEl.innerHTML = "";
 
     try {
       const res = await fetch("/api/logprobs", {
@@ -309,22 +331,38 @@
       }
 
       const data = await res.json();
+      updateWinnerToken(data.top_tokens[0].token);
       renderBars(data.top_tokens);
       resultsEl.style.display = "block";
     } catch (err) {
       errorEl.textContent = "Error: " + err.message;
       errorEl.style.display = "block";
     } finally {
-      btn.disabled = false;
-      btn.textContent = "Recalcular";
+      fetchStatus.classList.remove("visible");
+      isFetching = false;
     }
   }
 
+  // Inline winner token with fade transition
+  function updateWinnerToken(rawToken) {
+    const display = rawToken.trim() || "·";
+    if (display === lastWinner) return;
+    lastWinner = display;
+
+    winnerSpan.style.opacity = "0";
+    setTimeout(() => {
+      winnerSpan.textContent = display;
+      winnerSpan.classList.add("winner");
+      winnerSpan.style.opacity = "1";
+    }, 200);
+  }
+
   function renderBars(tokens) {
+    barsEl.innerHTML = "";
     const maxProb = tokens[0].probability;
 
     tokens.forEach((t, i) => {
-      const pct = (t.probability * 100).toFixed(1);
+      const pct  = (t.probability * 100).toFixed(1);
       const barW = (t.probability / maxProb * 100).toFixed(1);
 
       const row = document.createElement("div");
@@ -333,7 +371,7 @@
 
       const label = document.createElement("div");
       label.className = "token-label";
-      label.title = JSON.stringify(t.token); // show raw incl. spaces
+      label.title = JSON.stringify(t.token);
       label.textContent = t.token.trim() || "·";
 
       const barWrap = document.createElement("div");
@@ -341,10 +379,8 @@
 
       const bar = document.createElement("div");
       bar.className = i === 0 ? "bar top" : "bar";
-      // Animate: start at 0, then set real width
       bar.style.width = "0%";
       setTimeout(() => { bar.style.width = barW + "%"; }, 50);
-
       barWrap.appendChild(bar);
 
       const pctEl = document.createElement("div");
